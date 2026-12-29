@@ -1,0 +1,4 @@
+CloudEvents TypeScript
+An independent implementation of the CloudEvents 1.0 event format and protocol bindings.
+CloudEvents is a Cloud Native Computing Foundation project.
+See https://github.com/cloudevents/spec and https://github.com/cloudevents/sdk-javascript.

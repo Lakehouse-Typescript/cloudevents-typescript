@@ -1,0 +1,50 @@
+{
+  "name": "cloudevents-typescript",
+  "version": "0.1.0",
+  "description": "Exchange CloudEvents 1.0 through HTTP, Kafka and NATS with binary and structured JSON bindings.",
+  "keywords": [
+    "cloudevents",
+    "kafka",
+    "nats",
+    "http",
+    "typescript"
+  ],
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.15"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "examples",
+    "README.md",
+    "GUIDE.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "demo": "npm run build && node examples/orders.mjs",
+    "test:package": "npm run build && node scripts/package.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": ">=22.15",
+    "typescript": ">=5.9",
+    "prettier": ">=3",
+    "cloudevents": ">=10",
+    "@nats-io/transport-node": ">=3.1"
+  }
+}
