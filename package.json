@@ -43,7 +43,6 @@
   "devDependencies": {
     "@types/node": ">=22.15",
     "typescript": ">=5.9",
-    "prettier": ">=3",
     "cloudevents": ">=10",
     "@nats-io/transport-node": ">=3.1"
   }
