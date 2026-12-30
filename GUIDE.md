@@ -84,6 +84,30 @@ for await (const incoming of subscription) {
 
 The NATS binary mapping uses `ce-datacontenttype`. For a server with payload-only messaging choose structured JSON and publish `packet.data`. The reader treats a message with omitted headers as structured JSON.
 
+## Route a structured envelope
+
+Use `kafkaBinding` or `natsBinding` for messages shaped like `{ address, payload, headers }`. The payload is a structured CloudEvents object. Each binding translates between that logical message and either binary or structured wire mode. The Kafka topic or NATS subject carries the address. The event's own `subject` stays in the envelope.
+
+```ts
+import { headers } from '@nats-io/transport-node'
+import { kafkaBinding, natsBinding } from 'cloudevents-typescript'
+
+const options = { extensionTypes: { priority: 'integer' }, arrayHeaders: ['via'] } as const
+const nats = natsBinding({ ...options, headers })
+const kafka = kafkaBinding({ ...options, mode: 'structured', key: event => event.id })
+const packet = nats.encode({
+  address: 'orders.eu.created',
+  headers: { trace: 'a1', via: ['checkout'] },
+  payload: { specversion: '1.0', source: '/shop', type: 'order', id: '42', priority: 2 },
+})
+const record = kafka.encode(nats.decode(packet))
+console.log(record.topic, record.key, kafka.decode(record).headers.via)
+```
+
+Pass `record` to Kafka Platform in `{ topic: record.topic, messages: [record] }`. The decoder accepts a consumed record or KafkaJS's `{ topic, message }`. Handle Kafka tombstones (`value: null`) before decoding. An event with an absent payload still has a byte value.
+
+Application headers use UTF-8 strings or lists of strings. Repeated values retain their order. `arrayHeaders` keeps a single value in a list. Kafka also accepts null header values and `binaryHeaders` names for raw bytes. NATS uses trimmed, single-line values. The binding manages `content-type` and its own context prefix (`ce_` on Kafka and `ce-` on NATS). Pass `extensionTypes` to recover typed event attributes from binary-mode headers.
+
 ## Reference coverage
 
 The implementation targets [CloudEvents 1.0.2](https://github.com/cloudevents/spec/tree/v1.0.2/cloudevents), its [JSON](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats/json-format.md), [HTTP](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md) and [Kafka](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/kafka-protocol-binding.md) mappings, and the [NATS 1.0.3 draft](https://github.com/cloudevents/spec/blob/main/cloudevents/bindings/nats-protocol-binding.md). The package handles message translation. Your transport client owns connections, acknowledgements, retries and subscriptions. With sibling builds of AsyncAPI TypeScript, NATS TypeScript and Kafka Platform, run `npm run test:brokers` from the AsyncAPI checkout for the generated-client integration.

@@ -51,7 +51,7 @@ try {
   await writeFile(
     join(dir, 'consumer.mts'),
     [
-      "import {cloudEvent,toHttp,fromHttp,toKafka,toKafkaJS,fromKafka,toNats,fromNats} from 'cloudevents-typescript'",
+      "import {cloudEvent,toHttp,fromHttp,toKafka,toKafkaJS,fromKafka,toNats,fromNats,kafkaBinding,toStructuredObject} from 'cloudevents-typescript'",
       "const event=cloudEvent({id:'order-42',type:'com.example.order.created',source:'/checkout',data:{orderId:9007199254740993n}})",
       "const request=new Request('https://example.org/orders',{method:'POST',...toHttp(event)})",
       'const incoming=fromHttp({headers:request.headers,body:new Uint8Array(await request.arrayBuffer())})',
@@ -59,6 +59,9 @@ try {
       "if((decoded.data as {orderId:bigint}).orderId!==event.data!.orderId)throw Error('Unexpected order')",
       "const js=toKafkaJS(decoded,{key:event.id,mode:'structured'})",
       "if((fromKafka(js).data as {orderId:bigint}).orderId!==event.data!.orderId)throw Error('Unexpected order')",
+      "const codec=kafkaBinding({key:e=>e.id})",
+      "const packet=codec.encode({address:'orders',headers:{trace:'r1'},payload:toStructuredObject(event)})",
+      "if(codec.decode(packet).headers.trace!=='r1'||packet.key!==event.id)throw Error('Unexpected record')",
       "console.log('Verified packed HTTP, Kafka, KafkaJS and NATS bindings')",
     ].join('\n'),
   )

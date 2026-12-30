@@ -50,6 +50,8 @@ Supply a distinct `id` for each occurrence at a given `source`. Reuse that pair 
 
 Use `{ mode: 'structured' }` with any transport to carry a complete JSON envelope. `npm test` checks each mapping, the upstream [CloudEvents SDK](https://github.com/cloudevents/sdk-javascript) and loopback HTTP. `npm run test:package` installs a local tarball and runs a strict TypeScript consumer.
 
+Use [`kafkaBinding()` and `natsBinding()`](GUIDE.md#route-a-structured-envelope) to route a structured envelope together with its address and application headers. Both work directly with [generated AsyncAPI clients](https://github.com/Lakehouse-Typescript/asyncapi-typescript).
+
 ## Check an event across transports
 
 Keep the event’s `source` and `id` fixed when retrying delivery. Compare the decoded values from each binding with the original envelope. The [AsyncAPI example](https://github.com/Lakehouse-Typescript/asyncapi-typescript) shows how to describe the order channel and validate its payload.

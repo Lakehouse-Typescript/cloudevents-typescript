@@ -1,4 +1,14 @@
 import { Buffer } from 'node:buffer'
+import {
+  applicationHeaders,
+  delivery,
+  kafkaOptions,
+  readEvent,
+  type EventMessage,
+  type KafkaBindingOptions,
+  type NatsBindingOptions,
+  type NatsHeaders,
+} from './routing.js'
 import { check, cloudEvent, CloudEventError, isJson, type EventInput } from './event.js'
 import {
   base64,
@@ -138,13 +148,17 @@ function* kafkaEntries(
 function media(header: unknown) {
   return typeof header === 'string' ? header.split(';', 1)[0]!.trim().toLowerCase() : undefined
 }
-function readHeaders(input: Iterable<Header>, protocol: Protocol) {
+type Collect = (key: string, value: KafkaHeader['value']) => void
+function readHeaders(input: Iterable<Header>, protocol: Protocol, collect?: Collect) {
   const headers = new Map<string, string>()
   const kafka = protocol === 'kafka'
   const prefix = kafka ? 'ce_' : 'ce-'
   for (const [original, value] of input) {
     const key = kafka ? original : original.toLowerCase()
-    if (key !== 'content-type' && !key.startsWith(prefix)) continue
+    if (key !== 'content-type' && !key.startsWith(prefix)) {
+      collect?.(original, value)
+      continue
+    }
     check(value !== null, key, 'has a null header')
     check(!headers.has(key), key, 'has duplicate headers')
     headers.set(key, text(value))
@@ -156,8 +170,9 @@ function unpack(
   body: Uint8Array | string | null | undefined,
   protocol: Protocol,
   options: DecodeOptions,
+  collect?: Collect,
 ) {
-  const headers = readHeaders(input, protocol)
+  const headers = readHeaders(input, protocol, collect)
   const content = headers.get('content-type')
   const format = media(content)
   if (format === structuredType) {
@@ -255,13 +270,16 @@ export function toKafkaJS(event: EventInput, options: KafkaOptions = {}): {
     headers,
   }
 }
-export function fromKafka(message: KafkaMessage | KafkaJSMessage, options: DecodeOptions = {}) {
+function readKafka(message: KafkaMessage | KafkaJSMessage, options: DecodeOptions, collect?: Collect) {
+  check(message.value != null, 'value', 'is a Kafka tombstone')
   if (message.headers === undefined) {
     // Kafka before 0.11 carries structured JSON without message headers.
-    check(message.value != null, 'data', 'requires a structured event')
     return decodeStructured(message.value, options)
   }
-  return unpack(kafkaEntries(message.headers), message.value, 'kafka', options)
+  return unpack(kafkaEntries(message.headers), message.value, 'kafka', options, collect)
+}
+export function fromKafka(message: KafkaMessage | KafkaJSMessage, options: DecodeOptions = {}) {
+  return readKafka(message, options)
 }
 export function toNats(event: EventInput, options: EncodeOptions = {}) {
   const { headers, body } = pack(event, 'nats', options)
@@ -275,7 +293,61 @@ export function natsHeaders<T extends { set(key: string, value: string): void }>
   for (const [k, v] of Object.entries(headers)) target.set(k, v)
   return target
 }
-export function fromNats(message: NatsMessage, options: DecodeOptions = {}) {
+function readNats(message: NatsMessage, options: DecodeOptions, collect?: Collect) {
   if (!message.headers) return decodeStructured(message.data, options)
-  return unpack(entries(message.headers), message.data, 'nats', options)
+  return unpack(entries(message.headers), message.data, 'nats', options, collect)
+}
+export function fromNats(message: NatsMessage, options: DecodeOptions = {}) {
+  return readNats(message, options)
+}
+
+export type KafkaDelivery = { readonly topic: string } & (
+  | KafkaMessage
+  | KafkaJSMessage
+  | { readonly message: KafkaJSMessage }
+)
+export type NatsDelivery = NatsMessage & { readonly subject: string }
+
+/** Bind routed structured envelopes to Kafka records in either CloudEvents mode. */
+export function kafkaBinding(options: KafkaBindingOptions = {}) {
+  const binary = new Set(options.binaryHeaders)
+  const arrays = new Set(options.arrayHeaders)
+  return {
+    encode(message: EventMessage) {
+      const event = readEvent(message, options, structuredType)
+      const packet = toKafka(event, kafkaOptions(options, event))
+      const headers: KafkaHeader[] = packet.headers
+      for (const entry of applicationHeaders(message, true, binary)) {
+        headers.push(entry)
+      }
+      return { topic: message.address, ...packet, headers }
+    },
+    decode(record: KafkaDelivery) {
+      const output = delivery(record.topic, arrays, binary)
+      const message = 'value' in record ? record : record.message
+      return output.message(readKafka(message, options, output.collect), structuredType)
+    },
+  }
+}
+
+/** Keep the NATS routing subject independent of the CloudEvent subject. */
+export function natsBinding<T extends NatsHeaders>(options: NatsBindingOptions<T>) {
+  const arrays = new Set(options.arrayHeaders)
+  return {
+    encode(message: EventMessage) {
+      const packet = toNats(readEvent(message, options, structuredType), options)
+      const headers = options.headers()
+      for (const [key, value] of Object.entries(packet.headers)) {
+        headers.append(key, value)
+      }
+      for (const { key, value } of applicationHeaders(message, false)) {
+        headers.append(key, value)
+      }
+      return { subject: message.address, data: packet.data, headers }
+    },
+    decode(packet: NatsDelivery) {
+      const output = delivery(packet.subject, arrays)
+      return output.message(readNats(packet, options, output.collect), structuredType)
+    },
+  }
 }

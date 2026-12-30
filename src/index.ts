@@ -17,3 +17,4 @@ export {
   type DecodeOptions,
 } from './json.js'
 export * from './bindings.js'
+export type { EventMessage, KafkaBindingOptions, NatsBindingOptions, NatsHeaders } from './routing.js'
