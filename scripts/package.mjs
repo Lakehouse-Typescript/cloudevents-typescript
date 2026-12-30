@@ -51,16 +51,34 @@ try {
   await writeFile(
     join(dir, 'consumer.mts'),
     [
-      "import {cloudEvent,toHttp,fromHttp,toKafka,fromKafka,toNats,fromNats} from 'cloudevents-typescript'",
+      "import {cloudEvent,toHttp,fromHttp,toKafka,toKafkaJS,fromKafka,toNats,fromNats} from 'cloudevents-typescript'",
       "const event=cloudEvent({id:'order-42',type:'com.example.order.created',source:'/checkout',data:{orderId:9007199254740993n}})",
       "const request=new Request('https://example.org/orders',{method:'POST',...toHttp(event)})",
       'const incoming=fromHttp({headers:request.headers,body:new Uint8Array(await request.arrayBuffer())})',
       'const decoded=fromNats(toNats(fromKafka(toKafka(incoming))))',
       "if((decoded.data as {orderId:bigint}).orderId!==event.data!.orderId)throw Error('Unexpected order')",
-      "console.log('Verified packed HTTP, Kafka and NATS bindings')",
+      "const js=toKafkaJS(decoded,{key:event.id,mode:'structured'})",
+      "if((fromKafka(js).data as {orderId:bigint}).orderId!==event.data!.orderId)throw Error('Unexpected order')",
+      "console.log('Verified packed HTTP, Kafka, KafkaJS and NATS bindings')",
     ].join('\n'),
   )
   run(process.execPath, [resolve('node_modules/typescript/bin/tsc'), '-p', dir])
+  await writeFile(
+    join(dir, 'node.mts'),
+    [
+      "import {toKafkaJS} from 'cloudevents-typescript'",
+      "const message=toKafkaJS({id:'42',type:'order',source:'/checkout'})",
+      'const bytes: Buffer=message.value',
+      '// @ts-expect-error A KafkaJS value is binary.',
+      'const text: string=message.value',
+      '// @ts-expect-error A KafkaJS key is a string, bytes, null or absent.',
+      'const numberKey: number=message.key',
+    ].join('\n'),
+  )
+  run(process.execPath, [
+    resolve('node_modules/typescript/bin/tsc'), '-p', dir, '--noEmit',
+    '--types', 'node', '--typeRoots', resolve('node_modules/@types'),
+  ])
   console.log(run(process.execPath, ['consumer.mjs']).trim())
 } finally {
   await rm(dir, { recursive: true, force: true })

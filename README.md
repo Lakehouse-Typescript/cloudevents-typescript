@@ -2,9 +2,11 @@
 
 Send the same [CloudEvents 1.0](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md) event over HTTP, Kafka and NATS. Use structured JSON for a complete envelope or binary mode to send the original payload bytes. The library keeps integer IDs exact and supports typed extensions.
 
-Node.js 22.15+ · ESM · Zero runtime dependencies · [Bindings and formats](GUIDE.md) · [Apache 2.0](LICENSE)
+Node.js 22.15+ · ESM · Zero runtime dependencies · [Quick start](#try-it-locally) · [Next step](#check-an-event-across-transports) · [Bindings and formats](https://github.com/Lakehouse-Typescript/cloudevents-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Try it locally
+
+Run these commands from the repository root.
 
 ```sh
 npm ci
@@ -41,8 +43,13 @@ Supply a distinct `id` for each occurrence at a given `source`. Reuse that pair 
 | --- | --- | --- |
 | HTTP | `toHttp(event)` returns headers and a byte body for Fetch | `fromHttp({ headers, body })` |
 | Kafka | `toKafka(event)` produces a Kafka Platform record with byte headers | `fromKafka(record)` |
+| KafkaJS | `toKafkaJS(event)` produces a Buffer value and a header map | `fromKafka(message)` |
 | NATS | `toNats(event)` returns data and a header map. Use `natsHeaders(headers(), map)` for the native JS client | `fromNats(message)` |
 | JSON | `encodeStructured(event)` returns UTF-8 bytes, `toStructuredObject(event)` gives the fields for schema validation | `decodeStructured(bytes)`, `fromStructuredObject(payload)` |
 | Batch | `encodeBatch(events)` and `toHttpBatch(events)` | `decodeBatch(bytes)` and `fromHttpBatch(message)` |
 
 Use `{ mode: 'structured' }` with any transport to carry a complete JSON envelope. `npm test` checks each mapping, the upstream [CloudEvents SDK](https://github.com/cloudevents/sdk-javascript) and loopback HTTP. `npm run test:package` installs a local tarball and runs a strict TypeScript consumer.
+
+## Check an event across transports
+
+Keep the event’s `source` and `id` fixed when retrying delivery. Compare the decoded values from each binding with the original envelope. The [AsyncAPI example](https://github.com/Lakehouse-Typescript/asyncapi-typescript) shows how to describe the order channel and validate its payload.

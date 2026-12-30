@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { check, cloudEvent, CloudEventError, isJson, type EventInput } from './event.js'
 import {
   base64,
@@ -32,6 +33,19 @@ export interface KafkaMessage {
   readonly headers: readonly KafkaHeader[]
   readonly value: Uint8Array | string | null
 }
+type KafkaHeaderValue = KafkaHeader['value']
+type KafkaHeaderGroup = KafkaHeaderValue | readonly KafkaHeaderValue[] | undefined
+/** KafkaJS groups repeated header values under one key. */
+export interface KafkaJSMessage {
+  readonly headers?: Readonly<Record<string, KafkaHeaderGroup>> | undefined
+  readonly value: Uint8Array | string | null
+}
+// Keep the standalone declarations usable in projects without global Node types.
+type KafkaBuffer = typeof globalThis extends {
+  Buffer: { isBuffer(value: unknown): value is infer B extends Uint8Array }
+}
+  ? B
+  : Uint8Array
 export type HeaderEntry = string | readonly string[] | undefined
 export type HeadersLike =
   Readonly<Record<string, HeaderEntry>> | Iterable<readonly [string, HeaderEntry]>
@@ -102,8 +116,24 @@ function* entries(headers: HeadersLike): Generator<Header> {
     else if (value !== undefined) for (const v of value) yield [key, v]
   }
 }
-function* kafkaEntries(headers: readonly KafkaHeader[]): Generator<Header> {
-  for (const { key, value } of headers) yield [key, value]
+function* kafkaEntries(
+  headers: NonNullable<(KafkaMessage | KafkaJSMessage)['headers']>,
+): Generator<Header> {
+  if (Symbol.iterator in headers) {
+    for (const { key, value } of headers) {
+      yield [key, value]
+    }
+    return
+  }
+  for (const [key, value] of Object.entries(headers)) {
+    if (value === null || typeof value === 'string' || value instanceof Uint8Array) {
+      yield [key, value]
+    } else if (value !== undefined) {
+      for (const item of value) {
+        yield [key, item]
+      }
+    }
+  }
 }
 function media(header: unknown) {
   return typeof header === 'string' ? header.split(';', 1)[0]!.trim().toLowerCase() : undefined
@@ -191,20 +221,46 @@ export function fromHttpBatch(message: HttpMessage, options: DecodeOptions = {})
   check(message.body != null, 'body', 'requires a batch')
   return decodeBatch(message.body, options)
 }
+function kafkaKey(event: EventInput, options: KafkaOptions) {
+  const partition = event.extensions?.partitionkey
+  if (options.key !== undefined || !options.partitionKey || partition === undefined) {
+    return options.key
+  }
+  check(typeof partition === 'string', 'partitionkey', 'requires a string')
+  return partition
+}
 export function toKafka(event: EventInput, options: KafkaOptions = {}) {
   const { headers, body } = pack(event, 'kafka', options)
-  let key = options.key
-  if (key === undefined && options.partitionKey && event.extensions?.partitionkey !== undefined) {
-    check(typeof event.extensions.partitionkey === 'string', 'partitionkey', 'requires a string')
-    key = event.extensions.partitionkey
-  }
+  const key = kafkaKey(event, options)
   return {
     ...(key !== undefined && { key }),
     value: body,
     headers: Object.entries(headers).map(([key, value]) => ({ key, value: bytes(value) })),
   }
 }
-export function fromKafka(message: KafkaMessage, options: DecodeOptions = {}) {
+function bufferView(value: Uint8Array): KafkaBuffer {
+  return Buffer.from(value.buffer, value.byteOffset, value.byteLength)
+}
+/** Produce a KafkaJS message with a header map and Buffer views over byte payloads and keys. */
+export function toKafkaJS(event: EventInput, options: KafkaOptions = {}): {
+  key?: string | KafkaBuffer | null
+  value: KafkaBuffer
+  headers: Record<string, string>
+} {
+  const { headers, body } = pack(event, 'kafka', options)
+  const key = kafkaKey(event, options)
+  return {
+    ...(key !== undefined && { key: key instanceof Uint8Array ? bufferView(key) : key }),
+    value: bufferView(body),
+    headers,
+  }
+}
+export function fromKafka(message: KafkaMessage | KafkaJSMessage, options: DecodeOptions = {}) {
+  if (message.headers === undefined) {
+    // Kafka before 0.11 carries structured JSON without message headers.
+    check(message.value != null, 'data', 'requires a structured event')
+    return decodeStructured(message.value, options)
+  }
   return unpack(kafkaEntries(message.headers), message.value, 'kafka', options)
 }
 export function toNats(event: EventInput, options: EncodeOptions = {}) {

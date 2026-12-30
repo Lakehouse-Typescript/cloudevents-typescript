@@ -49,6 +49,24 @@ await consumer.commit()
 
 Kafka uses UTF-8 `ce_` byte headers. Set `partitionKey: true` to derive the record key from a string `partitionkey` extension. An explicit key, including null, takes precedence. The Kafka binding accepts a repeated `ce_datacontenttype` when its value matches `content-type`. The message body always uses a byte array, including an empty array for an absent payload. Handle Kafka tombstones separately in your consumer.
 
+With [KafkaJS](https://kafka.js.org/docs/producing), pass the message directly to the producer and read the consumer's header map with the same decoder.
+
+```ts
+import { fromKafka, toKafkaJS } from 'cloudevents-typescript'
+
+await producer.send({
+  topic: 'orders',
+  messages: [toKafkaJS(event, { partitionKey: true })],
+})
+await consumer.run({
+  eachMessage: async ({ message }) => {
+    if (message.value !== null) await store(fromKafka(message))
+  },
+})
+```
+
+`toKafkaJS` uses UTF-8 string headers and shares byte views with the original payload and key. Keep those bytes stable through the send. The reader accepts strings and Buffers, checks arrays for repeated CloudEvents headers, and reads records with omitted headers as structured JSON for older Kafka versions.
+
 ## NATS
 
 ```ts

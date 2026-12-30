@@ -14,6 +14,7 @@ import {
   toNats,
   fromNats,
   toKafka,
+  toKafkaJS,
   fromKafka,
 } from 'cloudevents-typescript'
 
@@ -220,4 +221,45 @@ test('attribute and payload conversion through structured objects preserves type
   const body = toHttp({ ...base, data: shared }).body
   assert.ok(body.buffer instanceof ArrayBuffer)
   assert.deepEqual([...body], [1, 2, 3, 4])
+})
+
+test('KafkaJS reads byte headers and keeps repeated CloudEvents attributes visible', () => {
+  const event = cloudEvent({ ...meta, data: { id: '9223372036854775807', note: null } })
+  for (const mode of ['structured', 'binary']) {
+    const message = toKafkaJS(event, { mode, partitionKey: true })
+    assert.equal(message.key, 'east')
+    assert.ok(Buffer.isBuffer(message.value))
+    const headers = Object.fromEntries(
+      Object.entries(message.headers).map(([key, value]) => [key, Buffer.from(value)]),
+    )
+    headers.trace = [Buffer.of(255), Buffer.of(255)]
+    headers.ce_unused = undefined
+    assert.deepEqual(fromKafka({ headers, value: message.value }, opts), event)
+    const key = mode === 'binary' ? 'ce_id' : 'content-type'
+    headers[key] = [headers[key]]
+    assert.deepEqual(fromKafka({ headers, value: message.value }, opts), event)
+    headers[key].push('duplicate')
+    assert.throws(() => fromKafka({ ...message, headers }), /duplicate/)
+    headers[key] = null
+    assert.throws(() => fromKafka({ ...message, headers }), /null header/)
+    headers[key] = Buffer.of(255)
+    assert.throws(() => fromKafka({ ...message, headers }), /UTF-8/)
+  }
+  assert.deepEqual(fromKafka({ value: encodeStructured(event) }, opts), event)
+  assert.throws(() => fromKafka({ value: null }), CloudEventError)
+})
+
+test('KafkaJS uses the exact key and payload byte views and honors explicit null keys', () => {
+  const data = Uint8Array.of(9, 0, 255, 10).subarray(1, 3)
+  const key = Uint8Array.of(8, 17, 7).subarray(1, 2)
+  const event = cloudEvent({ ...meta, data })
+  const message = toKafkaJS(event, { key, partitionKey: true })
+  assert.ok(Buffer.isBuffer(message.key) && Buffer.isBuffer(message.value))
+  assert.deepEqual(message.key, Buffer.of(17))
+  assert.deepEqual(message.value, Buffer.of(0, 255))
+  assert.equal(message.key.buffer, key.buffer)
+  assert.equal(message.value.buffer, data.buffer)
+  assert.equal(fromKafka(message, opts).data, message.value)
+  assert.equal(toKafkaJS(event, { key: null, partitionKey: true }).key, null)
+  assert.ok(!Object.hasOwn(toKafkaJS(event), 'key'))
 })
