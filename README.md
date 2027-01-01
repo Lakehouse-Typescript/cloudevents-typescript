@@ -2,7 +2,7 @@
 
 Send the same [CloudEvents 1.0](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md) event over HTTP, Kafka and NATS. Use structured JSON for a complete envelope or binary mode to send the original payload bytes. The library keeps integer IDs exact and supports typed extensions.
 
-Node.js 22.15+ · ESM · Zero runtime dependencies · [Quick start](#try-it-locally) · [Install from source](#install-from-source) · [Next step](#check-an-event-across-transports) · [Bindings and formats](https://github.com/Lakehouse-Typescript/cloudevents-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+Node.js 22.15+ · ESM · Zero runtime dependencies · [Quick start](#try-it-locally) · [Install from source](#install-from-source) · [Check an event across transports](#check-an-event-across-transports) · [Bindings and formats](https://github.com/Lakehouse-Typescript/cloudevents-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Try it locally
 
@@ -58,7 +58,7 @@ Keep the event’s `source` and `id` fixed when retrying delivery. Compare the d
 
 ## Install from source
 
-From the repository root, install this checkout in a temporary project. The last command imports `cloudEvent` from the archive and prints its name.
+Run these commands from the repository root to test the package in a temporary project. The final command prints `cloudEvent`, confirming that the installed package exports it.
 
 ```sh
 npm install

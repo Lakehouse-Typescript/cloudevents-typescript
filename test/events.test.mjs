@@ -263,3 +263,42 @@ test('KafkaJS uses the exact key and payload byte views and honors explicit null
   assert.equal(toKafkaJS(event, { key: null, partitionKey: true }).key, null)
   assert.ok(!Object.hasOwn(toKafkaJS(event), 'key'))
 })
+
+for (const [encode, decode] of codecs) {
+  test(encode.name + ' distinguishes charset parameters from quoted text', () => {
+    const data = 'café'
+    for (const datacontenttype of [
+      'text/plain; note="x;charset=latin1"; charset=utf-8',
+      'text/plain; note="x\\";charset=latin1"; CHARSET="UTF8"',
+    ]) {
+      assert.equal(decode(encode({ ...base, data, datacontenttype })).data, data)
+    }
+    const raw = Uint8Array.of(255)
+    for (const charset of ['utf-8-extra', '"utf-8-extra"', 'iso-8859-1']) {
+      const datacontenttype = 'text/plain; charset=' + charset
+      assert.deepEqual(decode(encode({ ...base, data: raw, datacontenttype })).data, raw)
+    }
+  })
+}
+
+for (const [encode, decode] of codecs) {
+  test(encode.name + ' distinguishes event formats from similarly named payload types', () => {
+    for (const datacontenttype of [
+      'application/cloudeventsfoo+json',
+      'application/cloudevents-audit+json; profile="v1"',
+      'application/cloudevents-batchlog+json',
+    ]) {
+      const input = { ...base, data: { ready: true }, datacontenttype }
+      assert.deepEqual(decode(encode(input)), cloudEvent(input))
+    }
+    if (encode !== toNats) {
+      for (const datacontenttype of [
+        'Application/CloudEvents ; profile=v1',
+        'application/cloudevents+avro',
+        'application/cloudevents-batch+json',
+      ]) {
+        assert.throws(() => encode({ ...base, datacontenttype }), /nested event/)
+      }
+    }
+  })
+}

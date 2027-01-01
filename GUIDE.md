@@ -1,5 +1,9 @@
 # Bindings and formats
 
+[Project overview](README.md) · [Quick start](README.md#try-it-locally)
+
+[Validate an event](#validate-an-event) · [Preserve values](#preserve-values) · [HTTP and Kafka](#http-and-kafka) · [NATS](#nats) · [Route a structured envelope](#route-a-structured-envelope) · [Reference coverage](#reference-coverage)
+
 ## Validate an event
 
 `cloudEvent(input)` selects version 1.0 and checks the ID, source URI reference, type, optional absolute schema URI, RFC 3339 time and media type. It accepts named extensions under `extensions`. For context and extension strings use Unicode text free of control characters, unpaired surrogates and noncharacters. Extension names use lowercase ASCII letters and digits. Choose names up to 20 characters for interoperability.

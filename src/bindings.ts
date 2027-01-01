@@ -98,7 +98,7 @@ function pack(input: EventInput, protocol: Protocol, options: EncodeOptions) {
   for (const [key, value] of Object.entries<unknown>({ ...attributes, ...extensions })) {
     if (key === 'datacontenttype' && protocol !== 'nats') {
       check(
-        !/^application\/cloudevents(?:[-+;]|$)/i.test(String(value)),
+        !isEventFormat(media(value)),
         'datacontenttype',
         'requires structured mode for a nested event',
       )
@@ -148,6 +148,20 @@ function* kafkaEntries(
 function media(header: unknown) {
   return typeof header === 'string' ? header.split(';', 1)[0]!.trim().toLowerCase() : undefined
 }
+function isEventFormat(format: string | undefined) {
+  return format !== undefined && /^application\/cloudevents(?:-batch)?(?:\+|$)/.test(format)
+}
+function usesUtf8(contentType: string) {
+  if (!contentType.includes(';')) { return true }
+  // Consume quoted values whole so embedded semicolons never start a parameter.
+  const parameters = /;\s*([^=;\s]+)\s*=\s*("(?:[^"\\]|\\.)*"|[^;\s]+)/g
+  for (const [, name, value] of contentType.matchAll(parameters)) {
+    if (name!.toLowerCase() !== 'charset') { continue }
+    const charset = value!.startsWith('"') ? value!.slice(1, -1).replace(/\\(.)/g, '$1') : value!
+    if (!/^utf-?8$/i.test(charset)) { return false }
+  }
+  return true
+}
 type Collect = (key: string, value: KafkaHeader['value']) => void
 function readHeaders(input: Iterable<Header>, protocol: Protocol, collect?: Collect) {
   const headers = new Map<string, string>()
@@ -180,7 +194,7 @@ function unpack(
     return decodeStructured(body, options)
   }
   check(
-    !format?.startsWith('application/cloudevents'),
+    !isEventFormat(format),
     'content-type',
     'requires a supported single-event format',
   )
@@ -205,7 +219,7 @@ function unpack(
     } else if (
       !options.rawData &&
       mime?.startsWith('text/') &&
-      !/;\s*charset\s*=\s*"?(?!utf-?8\b)[a-z0-9-]+/i.test(String(attrs.datacontenttype))
+      usesUtf8(String(attrs.datacontenttype))
     ) {
       attrs.data = text(raw)
     } else attrs.data = raw
