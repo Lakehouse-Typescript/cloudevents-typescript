@@ -3,11 +3,11 @@ export type Extension = string | number | boolean | Uint8Array
 export type ExtensionType =
   'string' | 'integer' | 'boolean' | 'binary' | 'uri' | 'uri-reference' | 'timestamp'
 export type ExtensionTypes = Readonly<Record<string, ExtensionType>>
-export interface EventInput<T = unknown> {
+export interface EventInput<T = unknown, Type extends string = string> {
   readonly specversion?: '1.0'
   readonly id: string
   readonly source: string
-  readonly type: string
+  readonly type: Type
   readonly time?: string
   readonly subject?: string
   readonly dataschema?: string
@@ -15,7 +15,7 @@ export interface EventInput<T = unknown> {
   readonly extensions?: Readonly<Record<string, Extension>>
   readonly data?: T
 }
-export interface CloudEvent<T = unknown> extends EventInput<T> {
+export interface CloudEvent<T = unknown, Type extends string = string> extends EventInput<T, Type> {
   readonly specversion: '1.0'
 }
 
@@ -134,6 +134,12 @@ export function extension(name: string, value: unknown, type?: ExtensionType): E
 }
 
 /** Construct a normalized envelope. Binary data keeps its original bytes. */
+export function cloudEvent<T, Type extends string = string>(
+  input: EventInput<T, Type> & { readonly data: T },
+): undefined extends T ? CloudEvent<T, Type> : CloudEvent<T, Type> & { readonly data: T }
+export function cloudEvent<T = unknown, Type extends string = string>(
+  input: EventInput<T, Type>,
+): CloudEvent<T, Type>
 export function cloudEvent<T = unknown>(input: EventInput<T>): CloudEvent<T> {
   check(record(input), 'event', 'requires an object')
   for (const k of Object.keys(input)) {

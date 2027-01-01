@@ -43,8 +43,8 @@ export interface KafkaMessage {
   readonly headers: readonly KafkaHeader[]
   readonly value: Uint8Array | string | null
 }
-type KafkaHeaderValue = KafkaHeader['value']
-type KafkaHeaderGroup = KafkaHeaderValue | readonly KafkaHeaderValue[] | undefined
+export type KafkaHeaderValue = KafkaHeader['value']
+export type KafkaHeaderGroup = KafkaHeaderValue | readonly KafkaHeaderValue[] | undefined
 /** KafkaJS groups repeated header values under one key. */
 export interface KafkaJSMessage {
   readonly headers?: Readonly<Record<string, KafkaHeaderGroup>> | undefined

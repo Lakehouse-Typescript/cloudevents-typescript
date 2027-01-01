@@ -2,7 +2,7 @@
 
 Send the same [CloudEvents 1.0](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md) event over HTTP, Kafka and NATS. Use structured JSON for a complete envelope or binary mode to send the original payload bytes. The library keeps integer IDs exact and supports typed extensions.
 
-Node.js 22.15+ · ESM · Zero runtime dependencies · [Quick start](#try-it-locally) · [Next step](#check-an-event-across-transports) · [Bindings and formats](https://github.com/Lakehouse-Typescript/cloudevents-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+Node.js 22.15+ · ESM · Zero runtime dependencies · [Quick start](#try-it-locally) · [Install from source](#install-from-source) · [Next step](#check-an-event-across-transports) · [Bindings and formats](https://github.com/Lakehouse-Typescript/cloudevents-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Try it locally
 
@@ -55,3 +55,15 @@ Use [`kafkaBinding()` and `natsBinding()`](GUIDE.md#route-a-structured-envelope)
 ## Check an event across transports
 
 Keep the event’s `source` and `id` fixed when retrying delivery. Compare the decoded values from each binding with the original envelope. The [AsyncAPI example](https://github.com/Lakehouse-Typescript/asyncapi-typescript) shows how to describe the order channel and validate its payload.
+
+## Install from source
+
+From the repository root, install this checkout in a temporary project. The last command imports `cloudEvent` from the archive and prints its name.
+
+```sh
+npm install
+app=$(mktemp -d)
+npm pack --silent --pack-destination "$app"
+npm --prefix "$app" install "$app"/*.tgz
+(cd "$app" && node --input-type=module -e "import { cloudEvent } from 'cloudevents-typescript'; console.log(cloudEvent.name)")
+```
