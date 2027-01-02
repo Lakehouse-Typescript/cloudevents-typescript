@@ -23,6 +23,27 @@ import {
   text,
   type DecodeOptions,
 } from './json.js'
+import {
+  type KafkaHeader,
+  type KafkaMessage,
+  type KafkaJSMessage,
+  type HeadersLike,
+  type Protocol,
+  type Header,
+  entries,
+  kafkaEntries,
+  type Collect,
+  readHeaders,
+} from './binding-headers.js'
+export type {
+  KafkaHeader,
+  KafkaMessage,
+  KafkaHeaderValue,
+  KafkaHeaderGroup,
+  KafkaJSMessage,
+  HeaderEntry,
+  HeadersLike,
+} from './binding-headers.js'
 
 export const structuredType = 'application/cloudevents+json'
 export const batchType = 'application/cloudevents-batch+json'
@@ -35,30 +56,12 @@ export interface KafkaOptions extends EncodeOptions {
   /** Use the partitionkey extension as a default. An explicit key wins. */
   partitionKey?: boolean
 }
-export interface KafkaHeader {
-  readonly key: string
-  readonly value: Uint8Array | string | null
-}
-export interface KafkaMessage {
-  readonly headers: readonly KafkaHeader[]
-  readonly value: Uint8Array | string | null
-}
-export type KafkaHeaderValue = KafkaHeader['value']
-export type KafkaHeaderGroup = KafkaHeaderValue | readonly KafkaHeaderValue[] | undefined
-/** KafkaJS groups repeated header values under one key. */
-export interface KafkaJSMessage {
-  readonly headers?: Readonly<Record<string, KafkaHeaderGroup>> | undefined
-  readonly value: Uint8Array | string | null
-}
 // Keep the standalone declarations usable in projects without global Node types.
 type KafkaBuffer = typeof globalThis extends {
   Buffer: { isBuffer(value: unknown): value is infer B extends Uint8Array }
 }
   ? B
   : Uint8Array
-export type HeaderEntry = string | readonly string[] | undefined
-export type HeadersLike =
-  Readonly<Record<string, HeaderEntry>> | Iterable<readonly [string, HeaderEntry]>
 export interface HttpMessage {
   readonly headers: HeadersLike
   readonly body?: Uint8Array | string | null
@@ -67,9 +70,6 @@ export interface NatsMessage {
   readonly headers?: HeadersLike | undefined
   readonly data: Uint8Array
 }
-type Protocol = 'http' | 'nats' | 'kafka'
-type Header = readonly [string, string | Uint8Array | null]
-
 // Escape only the characters reserved by the HTTP and NATS bindings.
 const quoted = /[ "%]|[^\x21-\x7e]/gu
 function escapeHeader(value: string) {
@@ -119,32 +119,6 @@ function pack(input: EventInput, protocol: Protocol, options: EncodeOptions) {
   return { headers, body }
 }
 
-function* entries(headers: HeadersLike): Generator<Header> {
-  const iterable = Symbol.iterator in headers ? headers : Object.entries(headers)
-  for (const [key, value] of iterable) {
-    if (typeof value === 'string') yield [key, value]
-    else if (value !== undefined) for (const v of value) yield [key, v]
-  }
-}
-function* kafkaEntries(
-  headers: NonNullable<(KafkaMessage | KafkaJSMessage)['headers']>,
-): Generator<Header> {
-  if (Symbol.iterator in headers) {
-    for (const { key, value } of headers) {
-      yield [key, value]
-    }
-    return
-  }
-  for (const [key, value] of Object.entries(headers)) {
-    if (value === null || typeof value === 'string' || value instanceof Uint8Array) {
-      yield [key, value]
-    } else if (value !== undefined) {
-      for (const item of value) {
-        yield [key, item]
-      }
-    }
-  }
-}
 function media(header: unknown) {
   return typeof header === 'string' ? header.split(';', 1)[0]!.trim().toLowerCase() : undefined
 }
@@ -161,23 +135,6 @@ function usesUtf8(contentType: string) {
     if (!/^utf-?8$/i.test(charset)) { return false }
   }
   return true
-}
-type Collect = (key: string, value: KafkaHeader['value']) => void
-function readHeaders(input: Iterable<Header>, protocol: Protocol, collect?: Collect) {
-  const headers = new Map<string, string>()
-  const kafka = protocol === 'kafka'
-  const prefix = kafka ? 'ce_' : 'ce-'
-  for (const [original, value] of input) {
-    const key = kafka ? original : original.toLowerCase()
-    if (key !== 'content-type' && !key.startsWith(prefix)) {
-      collect?.(original, value)
-      continue
-    }
-    check(value !== null, key, 'has a null header')
-    check(!headers.has(key), key, 'has duplicate headers')
-    headers.set(key, text(value))
-  }
-  return headers
 }
 function unpack(
   input: Iterable<Header>,

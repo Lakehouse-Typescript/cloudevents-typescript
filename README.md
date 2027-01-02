@@ -1,4 +1,4 @@
-# CloudEvents TypeScript
+# CloudEvents TypeScript - Send events over HTTP, Kafka and NATS
 
 Send the same [CloudEvents 1.0](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md) event over HTTP, Kafka and NATS. Use structured JSON for a complete envelope or binary mode to send the original payload bytes. The library keeps integer IDs exact and supports typed extensions.
 
