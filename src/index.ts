@@ -6,6 +6,7 @@ export {
   type Extension,
   type ExtensionType,
   type ExtensionTypes,
+  isCloudEventError,
 } from './event.js'
 export {
   toStructuredObject,

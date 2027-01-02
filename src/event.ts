@@ -195,3 +195,7 @@ export function cloudEvent<T = unknown>(input: EventInput<T>): CloudEvent<T> {
     ...(data !== undefined && { data }),
   }
 }
+
+export function isCloudEventError(error: unknown): error is CloudEventError {
+  return error instanceof CloudEventError
+}
